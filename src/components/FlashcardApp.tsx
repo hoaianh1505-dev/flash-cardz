@@ -441,9 +441,11 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
       return;
     }
 
-    const cacheKey = `flashcardx_cloud_cache_${username}_v1`;
+    const oldCacheKey = `flashcardx_cloud_cache_${username}_v1`;
+    const cacheKey = `flashcardx_cloud_cache_${username}_v2`;
     let hadCachedCards = false;
     try {
+      localStorage.removeItem(oldCacheKey);
       const rawCache = localStorage.getItem(cacheKey);
       if (rawCache) {
         const cached = JSON.parse(rawCache);
@@ -471,12 +473,25 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
           window.location.href = '/';
           return;
         }
+        if (!cardsRes.ok) {
+          throw new Error(`HTTP ${cardsRes.status}`);
+        }
         const data = await cardsRes.json();
         const freshCards: CardItem[] = Array.isArray(data.cards) ? data.cards : [];
         if (freshCards.length) {
           setCards(freshCards);
           if (!hadCachedCards) {
             setShuffledIds(shuffleArray(freshCards.map((c: CardItem) => c.id)));
+          } else {
+            setShuffledIds((prev) => {
+              const prevSet = new Set(prev);
+              const freshIdSet = new Set(freshCards.map((c: CardItem) => c.id));
+              const kept = prev.filter((id) => freshIdSet.has(id));
+              const added = freshCards
+                .map((c: CardItem) => c.id)
+                .filter((id) => !prevSet.has(id));
+              return added.length ? [...kept, ...shuffleArray(added)] : kept;
+            });
           }
         }
         if (data.daily) setDaily(data.daily);

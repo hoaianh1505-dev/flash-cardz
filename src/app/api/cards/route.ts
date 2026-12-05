@@ -5,6 +5,8 @@ import { getSessionUser } from '@/lib/auth';
 import { Flashcard } from '@/models/Flashcard';
 import { User } from '@/models/User';
 
+export const dynamic = 'force-dynamic';
+
 function serializeCard(doc: {
   _id: unknown;
   word: string;
@@ -51,11 +53,18 @@ export async function GET() {
       User.findById(userId).select('username daily dailyGoal').lean(),
     ]);
 
-    return NextResponse.json({
-      cards: docs.map(serializeCard),
-      daily: user?.daily || { streak: 0, lastDate: '', todayCount: 0 },
-      dailyGoal: user?.dailyGoal || 20,
-    });
+    return NextResponse.json(
+      {
+        cards: docs.map(serializeCard),
+        daily: user?.daily || { streak: 0, lastDate: '', todayCount: 0 },
+        dailyGoal: user?.dailyGoal || 20,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        },
+      }
+    );
   } catch (err) {
     console.error('GET /api/cards error:', err);
     return NextResponse.json({ error: 'Không thể tải danh sách thẻ.' }, { status: 500 });
