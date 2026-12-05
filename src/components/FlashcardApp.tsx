@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import defaultToeic from '@/data/default-toeic.json';
+import { getCombinedStarterCards, oxford3000Cards } from '@/lib/starterDecks';
 import { capFirst, detectPOS, keyOf, POS_LIST, POS_SHORT, PosKey } from '@/lib/pos';
 import DictationPractice from './DictationPractice';
 import IrregularView from './IrregularView';
@@ -164,7 +164,7 @@ function dayDiff(a: string, b: string): number {
 }
 
 function buildStarterGuestCards(): CardItem[] {
-  const raw = defaultToeic as { word: string; meanings: MeaningItem[] }[];
+  const raw = getCombinedStarterCards();
   return raw.map((item, idx) => ({
     id: `guest-${idx + 1}`,
     word: item.word,
@@ -1446,6 +1446,72 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
     } finally {
       setImporting(false);
       e.target.value = '';
+    }
+  };
+
+  const mergeOxfordDeck = async () => {
+    setImporting(true);
+    try {
+      if (isGuest) {
+        const existingKeys = new Set(cards.map((c) => keyOf(c.word)));
+        const now = Date.now();
+        const added: CardItem[] = oxford3000Cards
+          .filter((item) => !existingKeys.has(keyOf(item.word)))
+          .map((item, idx) => ({
+            id: `guest-oxf-${now}-${idx}`,
+            word: item.word,
+            meanings: item.meanings,
+            learned: false,
+            starred: false,
+            note: '',
+            reviewCount: 0,
+            wrongCount: 0,
+            nextReviewAt: null,
+          }));
+        if (!added.length) {
+          showToast('Tất cả 3.000 từ Oxford / IELTS đã có sẵn trong bộ thẻ của bạn.', 'info');
+          return;
+        }
+        const merged = [...cards, ...added];
+        setCards(merged);
+        persistGuestCards(merged);
+        setShuffledIds((prev) => [...prev, ...shuffleArray(added.map((c) => c.id))]);
+        setActiveModal(null);
+        showToast(
+          `Đã thêm ${added.length} từ mới (giữ nguyên ${cards.length} từ cũ)`,
+          'success'
+        );
+        return;
+      }
+
+      const res = await fetch('/api/cards/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'merge-oxford' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Thêm bộ 3.000 từ thất bại.');
+      if (!data.added) {
+        showToast('Tất cả 3.000 từ Oxford / IELTS đã có sẵn trong tài khoản của bạn.', 'info');
+        return;
+      }
+      const reloadRes = await fetch('/api/cards', { cache: 'no-store' });
+      if (reloadRes.ok) {
+        const reloadData = await reloadRes.json();
+        if (Array.isArray(reloadData.cards)) {
+          setCards(reloadData.cards);
+          setShuffledIds(shuffleArray(reloadData.cards.map((c: CardItem) => c.id)));
+        }
+      }
+      setActiveModal(null);
+      showToast(
+        `Đã thêm ${data.added} từ Oxford / IELTS mới (giữ nguyên toàn bộ dữ liệu cũ)`,
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Thêm bộ 3.000 từ thất bại.', 'error');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -3182,6 +3248,15 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
                 : `Tất cả tiến độ học đã tự động đồng bộ lên MongoDB cho tài khoản ${username}.`}
             </p>
             <div className="formBtns" style={{ justifyContent: 'flex-start' }}>
+              <button
+                type="button"
+                className="primary btnIconText"
+                disabled={importing}
+                onClick={mergeOxfordDeck}
+              >
+                <IconBook size={15} />
+                <span>{importing ? 'Đang thêm...' : 'Thêm 3.000 từ Oxford / IELTS'}</span>
+              </button>
               <button type="button" className="soft btnIconText" onClick={exportData}>
                 <IconDownload size={15} />
                 <span>Tải xuống JSON</span>

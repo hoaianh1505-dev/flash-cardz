@@ -4,8 +4,9 @@ import { connectDB } from '@/lib/mongodb';
 import { getSessionUser } from '@/lib/auth';
 import { Flashcard } from '@/models/Flashcard';
 import { checkRateLimit, getClientIp, rateLimitResponse, sanitizeText } from '@/lib/security';
+import { oxford3000Cards } from '@/lib/starterDecks';
 
-const MAX_IMPORT_CARDS = 5000;
+const MAX_IMPORT_CARDS = 10000;
 
 interface IncomingCard {
   word?: unknown;
@@ -52,6 +53,54 @@ export async function POST(req: Request) {
         );
       }
       return NextResponse.json({ ok: true, count: ids.length });
+    }
+
+    if (action === 'merge-oxford') {
+      const existing = await Flashcard.find({ userId })
+        .select('wordLower sortOrder')
+        .lean();
+      const existingWords = new Set<string>();
+      let maxSortOrder = 0;
+      for (const doc of existing) {
+        if (doc.wordLower) existingWords.add(doc.wordLower.trim().toLowerCase());
+        if (typeof doc.sortOrder === 'number' && doc.sortOrder > maxSortOrder) {
+          maxSortOrder = doc.sortOrder;
+        }
+      }
+
+      const toInsert = oxford3000Cards
+        .filter((c) => {
+          const k = c.word.trim().toLowerCase();
+          return k && !existingWords.has(k);
+        })
+        .map((c, idx) => ({
+          userId,
+          word: c.word,
+          wordLower: c.word.trim().toLowerCase(),
+          meanings: c.meanings.map((m) => ({
+            text: m.text,
+            type: m.type || '',
+            phonetic: m.phonetic || '',
+          })),
+          learned: false,
+          starred: false,
+          note: '',
+          sortOrder: maxSortOrder + idx + 1,
+        }));
+
+      if (toInsert.length) {
+        const batchSize = 500;
+        for (let i = 0; i < toInsert.length; i += batchSize) {
+          await Flashcard.insertMany(toInsert.slice(i, i + batchSize), { ordered: false });
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        added: toInsert.length,
+        skipped: oxford3000Cards.length - toInsert.length,
+        total: existing.length + toInsert.length,
+      });
     }
 
     if (action === 'import') {

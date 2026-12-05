@@ -5,13 +5,7 @@ import { User } from '@/models/User';
 import { Flashcard } from '@/models/Flashcard';
 import { setSessionCookie } from '@/lib/auth';
 import { checkRateLimit, getClientIp, rateLimitResponse, sanitizeText } from '@/lib/security';
-import defaultToeic from '@/data/default-toeic.json';
-
-interface DefaultCardSeed {
-  word: string;
-  meanings: { text: string; type?: string; phonetic?: string }[];
-  learned: boolean;
-}
+import { getCombinedStarterCards } from '@/lib/starterDecks';
 
 export async function POST(req: Request) {
   try {
@@ -69,7 +63,7 @@ export async function POST(req: Request) {
       daily: { streak: 0, lastDate: '', todayCount: 0 },
     });
 
-    const seedCards = defaultToeic as DefaultCardSeed[];
+    const seedCards = getCombinedStarterCards();
     const docs = seedCards.map((c, idx) => ({
       userId: user._id,
       word: c.word,
@@ -82,7 +76,10 @@ export async function POST(req: Request) {
     }));
 
     if (docs.length) {
-      await Flashcard.insertMany(docs, { ordered: false });
+      const batchSize = 500;
+      for (let i = 0; i < docs.length; i += batchSize) {
+        await Flashcard.insertMany(docs.slice(i, i + batchSize), { ordered: false });
+      }
     }
 
     await setSessionCookie({
