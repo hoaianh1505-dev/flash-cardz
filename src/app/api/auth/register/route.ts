@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { connectDB } from '@/lib/mongodb';
 import { User } from '@/models/User';
 import { Flashcard } from '@/models/Flashcard';
+import { SharedWord } from '@/models/SharedWord';
 import { setSessionCookie } from '@/lib/auth';
 import { checkRateLimit, getClientIp, rateLimitResponse, sanitizeText } from '@/lib/security';
 import { getCombinedStarterCards } from '@/lib/starterDecks';
@@ -63,8 +64,31 @@ export async function POST(req: Request) {
       daily: { streak: 0, lastDate: '', todayCount: 0 },
     });
 
+    const sharedDocs = await SharedWord.find({})
+      .sort({ createdAt: -1 })
+      .select('word wordLower meanings')
+      .lean();
     const seedCards = getCombinedStarterCards();
-    const docs = seedCards.map((c, idx) => ({
+    const seen = new Set<string>();
+    const allSeed: {
+      word: string;
+      meanings: { text: string; type?: string; phonetic?: string }[];
+    }[] = [];
+
+    for (const sw of sharedDocs) {
+      const k = (sw.wordLower || sw.word.toLowerCase()).trim();
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      allSeed.push({ word: sw.word, meanings: sw.meanings });
+    }
+    for (const c of seedCards) {
+      const k = c.word.trim().toLowerCase();
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      allSeed.push(c);
+    }
+
+    const docs = allSeed.map((c, idx) => ({
       userId: user._id,
       word: c.word,
       wordLower: c.word.toLowerCase(),

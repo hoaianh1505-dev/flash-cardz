@@ -3,7 +3,9 @@ import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import { getSessionUser } from '@/lib/auth';
 import { Flashcard } from '@/models/Flashcard';
+import { SharedWord } from '@/models/SharedWord';
 import { User } from '@/models/User';
+import { upsertSharedWord } from '@/lib/sharedWords';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,17 +47,53 @@ export async function GET() {
     await connectDB();
     const userId = new mongoose.Types.ObjectId(session.userId);
 
-    const [docs, user] = await Promise.all([
+    const [docs, user, sharedDocs] = await Promise.all([
       Flashcard.find({ userId })
         .sort({ sortOrder: 1, createdAt: -1 })
-        .select('word meanings learned starred note reviewCount wrongCount nextReviewAt')
+        .select('word wordLower meanings learned starred note reviewCount wrongCount nextReviewAt sortOrder')
         .lean(),
       User.findById(userId).select('username daily dailyGoal').lean(),
+      SharedWord.find({}).sort({ createdAt: -1 }).select('word wordLower meanings').lean(),
     ]);
+
+    let serializedCards = docs.map(serializeCard);
+    if (sharedDocs.length) {
+      const existingWords = new Set(docs.map((d) => (d.wordLower || d.word.toLowerCase()).trim()));
+      const missingShared = sharedDocs.filter(
+        (sw) => sw.wordLower && !existingWords.has(sw.wordLower.trim())
+      );
+      if (missingShared.length) {
+        let minSortOrder = docs.reduce(
+          (min, d) => (typeof d.sortOrder === 'number' && d.sortOrder < min ? d.sortOrder : min),
+          1
+        );
+        const toInsert = missingShared.map((sw) => {
+          minSortOrder -= 1;
+          return {
+            userId,
+            word: sw.word,
+            wordLower: sw.wordLower,
+            meanings: sw.meanings.map((m) => ({
+              text: m.text,
+              type: m.type || '',
+              phonetic: m.phonetic || '',
+            })),
+            learned: false,
+            starred: false,
+            note: '',
+            reviewCount: 0,
+            wrongCount: 0,
+            sortOrder: minSortOrder,
+          };
+        });
+        const inserted = await Flashcard.insertMany(toInsert, { ordered: false });
+        serializedCards = [...inserted.map(serializeCard), ...serializedCards];
+      }
+    }
 
     return NextResponse.json(
       {
-        cards: docs.map(serializeCard),
+        cards: serializedCards,
         daily: user?.daily || { streak: 0, lastDate: '', todayCount: 0 },
         dailyGoal: user?.dailyGoal || 20,
       },
@@ -120,6 +158,11 @@ export async function POST(req: Request) {
       if (addedAny) {
         await existing.save();
       }
+      try {
+        await upsertSharedWord(word, meanings, session.username);
+      } catch (e) {
+        console.error('upsertSharedWord failed:', e);
+      }
       return NextResponse.json({
         card: serializeCard(existing),
         merged: true,
@@ -145,6 +188,12 @@ export async function POST(req: Request) {
       wrongCount: 0,
       sortOrder: nextSortOrder,
     });
+
+    try {
+      await upsertSharedWord(word, meanings, session.username);
+    } catch (e) {
+      console.error('upsertSharedWord failed:', e);
+    }
 
     return NextResponse.json(
       { card: serializeCard(created), merged: false, addedAny: true },

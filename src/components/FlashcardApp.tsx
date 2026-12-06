@@ -463,6 +463,45 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
       } finally {
         setLoading(false);
       }
+
+      // Sync new community words from shared pool (read-only; guest learning status is never saved to DB)
+      fetch('/api/shared-words', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const sharedWords = Array.isArray(data?.words)
+            ? (data.words as { word: string; meanings: MeaningItem[] }[])
+            : [];
+          if (!sharedWords.length) return;
+          setCards((prev) => {
+            const existingKeys = new Set(prev.map((c) => keyOf(c.word)));
+            const now = Date.now();
+            const added: CardItem[] = sharedWords
+              .filter((sw) => sw?.word && Array.isArray(sw.meanings) && sw.meanings.length && !existingKeys.has(keyOf(sw.word)))
+              .map((sw, idx) => ({
+                id: `guest-shared-${now}-${idx}`,
+                word: sw.word,
+                meanings: sw.meanings,
+                learned: false,
+                starred: false,
+                note: '',
+                reviewCount: 0,
+                wrongCount: 0,
+                nextReviewAt: null,
+              }));
+            if (!added.length) return prev;
+            const merged = [...added, ...prev];
+            try {
+              localStorage.setItem(GUEST_CARDS_KEY, JSON.stringify(merged));
+            } catch {
+              /* ignore quota */
+            }
+            setShuffledIds((prevIds) => [...added.map((c) => c.id), ...prevIds]);
+            return merged;
+          });
+        })
+        .catch(() => {
+          /* ignore offline */
+        });
       return;
     }
 
@@ -1191,7 +1230,18 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
         setMode('all');
         setTypeFilter('all');
         setCurrentIndex(0);
-        showToast(`Đã thêm: ${capFirst(w)}`, 'success');
+        showToast(`Đã thêm vào kho chung: ${capFirst(w)}`, 'success');
+        // Contribute word + meanings to shared pool (without saving guest learning status to DB)
+        fetch('/api/shared-words', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            word: w,
+            meanings: cleaned.map((text) => ({ text })),
+          }),
+        }).catch(() => {
+          /* ignore offline */
+        });
         if (keepOpen) {
           setWordInput('');
           setMeaningInputs(['']);
