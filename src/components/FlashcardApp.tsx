@@ -2346,25 +2346,26 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
                 </form>
               )}
 
-              {/* Mobile Left-Thumb Speaker Bar (<= 860px) */}
+              {/* Mobile Left-Thumb Action Bar (<= 860px) */}
               {currentCard && (
                 <div className="mobileThumbSpeakRow">
                   <button
                     type="button"
-                    className={`mobileThumbSpeakBtn ${isSpeaking ? 'speaking' : ''}`}
+                    className={`mobileThumbActionBtn ${isSpeaking ? 'active' : ''}`}
                     onClick={speakCurrent}
                     aria-label="Phát âm từ hiện tại"
                   >
-                    <IconVolume size={22} />
+                    <IconVolume size={21} />
                     <span>Nghe phát âm</span>
                   </button>
                   <button
                     type="button"
-                    className="mobileThumbSlowBtn"
-                    onClick={() => speak(currentCard.word, true)}
-                    aria-label="Phát âm chậm 0.7x"
+                    className={`mobileThumbActionBtn ${currentCard.starred ? 'active' : ''}`}
+                    onClick={() => toggleStarById(currentCard)}
+                    aria-label={currentCard.starred ? 'Bỏ gắn sao' : 'Gắn sao từ quan trọng'}
                   >
-                    <span>Chậm 0.7x</span>
+                    <IconStar size={20} filled={!!currentCard.starred} />
+                    <span>{currentCard.starred ? 'Đã gắn sao' : 'Gắn sao'}</span>
                   </button>
                 </div>
               )}
