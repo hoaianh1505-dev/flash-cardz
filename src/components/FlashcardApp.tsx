@@ -119,6 +119,7 @@ type PracticeSubTab = 'dictation' | 'quiz' | 'passive';
 type GameSubTab = 'plane-shooter' | 'match-pairs' | 'word-scramble' | 'speed-blitz';
 
 const GUEST_CARDS_KEY = 'flashcardx_guest_cards_v1';
+const GUEST_OXFORD_MERGED_KEY = 'flashcardx_guest_oxford_merged_v1';
 const GUEST_DAILY_KEY = 'flashcardx_guest_daily_v1';
 const GUEST_SESSIONS_KEY = 'flashcardx_guest_sessions_v1';
 const GUEST_GOAL_KEY = 'flashcardx_guest_goal_v1';
@@ -416,9 +417,33 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
     if (isGuest) {
       try {
         const rawCards = localStorage.getItem(GUEST_CARDS_KEY);
-        const loadedCards: CardItem[] = rawCards ? JSON.parse(rawCards) : buildStarterGuestCards();
+        let loadedCards: CardItem[] = rawCards ? JSON.parse(rawCards) : buildStarterGuestCards();
+        const alreadyMergedOxford = localStorage.getItem(GUEST_OXFORD_MERGED_KEY) === '1';
+
         if (!rawCards) {
           localStorage.setItem(GUEST_CARDS_KEY, JSON.stringify(loadedCards));
+          localStorage.setItem(GUEST_OXFORD_MERGED_KEY, '1');
+        } else if (!alreadyMergedOxford) {
+          const existingKeys = new Set(loadedCards.map((c) => keyOf(c.word)));
+          const now = Date.now();
+          const missingOxford: CardItem[] = oxford3000Cards
+            .filter((item) => !existingKeys.has(keyOf(item.word)))
+            .map((item, idx) => ({
+              id: `guest-oxf-${now}-${idx}`,
+              word: item.word,
+              meanings: item.meanings,
+              learned: false,
+              starred: false,
+              note: '',
+              reviewCount: 0,
+              wrongCount: 0,
+              nextReviewAt: null,
+            }));
+          if (missingOxford.length) {
+            loadedCards = [...loadedCards, ...missingOxford];
+            localStorage.setItem(GUEST_CARDS_KEY, JSON.stringify(loadedCards));
+          }
+          localStorage.setItem(GUEST_OXFORD_MERGED_KEY, '1');
         }
         setCards(loadedCards);
         setShuffledIds(shuffleArray(loadedCards.map((c) => c.id)));
@@ -2319,6 +2344,29 @@ export default function FlashcardApp({ username, isGuest = false, onRequestAuth 
                     Đóng
                   </button>
                 </form>
+              )}
+
+              {/* Mobile Left-Thumb Speaker Bar (<= 860px) */}
+              {currentCard && (
+                <div className="mobileThumbSpeakRow">
+                  <button
+                    type="button"
+                    className={`mobileThumbSpeakBtn ${isSpeaking ? 'speaking' : ''}`}
+                    onClick={speakCurrent}
+                    aria-label="Phát âm từ hiện tại"
+                  >
+                    <IconVolume size={22} />
+                    <span>Nghe phát âm</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="mobileThumbSlowBtn"
+                    onClick={() => speak(currentCard.word, true)}
+                    aria-label="Phát âm chậm 0.7x"
+                  >
+                    <span>Chậm 0.7x</span>
+                  </button>
+                </div>
               )}
 
               {/* Controls */}

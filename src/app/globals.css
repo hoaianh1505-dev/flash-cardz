@@ -4556,6 +4556,10 @@ kbd {
   display: none;
 }
 
+.mobileThumbSpeakRow {
+  display: none;
+}
+
 /* Tablet (<= 1024px) */
 @media (max-width: 1024px) {
   .appSidebar {
@@ -4692,7 +4696,59 @@ kbd {
     gap: 4px;
   }
   .studioCard {
-    margin: 12px 0 14px;
+    margin: 12px 0 12px;
+  }
+  .mobileThumbSpeakRow {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  .mobileThumbSpeakBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 50px;
+    min-width: 176px;
+    padding: 0 18px;
+    border-radius: 14px;
+    border: 1.5px solid var(--teal);
+    background: var(--teal-bg);
+    color: var(--teal);
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(15, 118, 110, 0.12);
+    touch-action: manipulation;
+    transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .mobileThumbSpeakBtn:active {
+    transform: scale(0.97);
+  }
+  .mobileThumbSpeakBtn.speaking {
+    background: var(--teal);
+    color: #fff;
+  }
+  .mobileThumbSlowBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink-soft);
+    font-size: 13.5px;
+    font-weight: 600;
+    touch-action: manipulation;
+    transition: transform 0.12s ease, border-color 0.15s ease;
+  }
+  .mobileThumbSlowBtn:active {
+    transform: scale(0.97);
+    border-color: var(--teal);
+    color: var(--teal);
   }
   .studioInner,
   .studioFace {
